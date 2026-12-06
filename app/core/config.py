@@ -4,7 +4,7 @@ from pathlib import Path
 from pydantic import Field, FilePath, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from app.core.enums import LogLevel
+from app.core.enums import LogFormat, LogLevel
 
 # The project folder (the one that holds .env), found from this file's place
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -21,6 +21,7 @@ class Settings(BaseSettings):
 
     APP_NAME: str = "Clinic Booking Assistant"
     LOG_LEVEL: LogLevel = LogLevel.INFO
+    LOG_FORMAT: LogFormat = LogFormat.CONSOLE
 
     # The LLM: no defaults, so the app refuses to start without them
     LLM_BASE_URL: str

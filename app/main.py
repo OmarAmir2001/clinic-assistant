@@ -1,6 +1,6 @@
-import logging
 import sys
 
+import structlog
 from pydantic import ValidationError
 
 from app.core.config import get_settings
@@ -8,7 +8,7 @@ from app.core.logging import setup_logging
 from app.providers.llm.openai_compatible import LLMError, OpenAICompatibleLLM
 from app.services.answer import AnswerService
 
-logger = logging.getLogger("app.main")
+logger = structlog.get_logger()
 
 
 def main():
@@ -21,10 +21,10 @@ def main():
         sys.exit("Configuration error. Check your .env file:\n" + "\n".join(problems))
 
     # 2. Then logging, then the pieces of the app
-    setup_logging(settings.LOG_LEVEL)
+    setup_logging(settings.LOG_LEVEL, settings.LOG_FORMAT)
     llm = OpenAICompatibleLLM(settings)
     service = AnswerService(llm, settings)
-    logger.info("%s is ready", settings.APP_NAME)
+    logger.info("app_ready", app=settings.APP_NAME, model=settings.LLM_MODEL)
 
     # 3. A simple terminal chat. In Session 3, an API replaces this part.
     print("Ask the clinic a question (press Enter on an empty line to quit).")

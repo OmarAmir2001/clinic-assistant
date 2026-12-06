@@ -1,11 +1,11 @@
-import logging
+import structlog
 
 from app.core.config import Settings
 from app.core.enums import Role
 from app.prompts.system import CLINIC_ASSISTANT
 from app.providers.llm.openai_compatible import OpenAICompatibleLLM
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger()
 
 
 class AnswerService:
@@ -25,5 +25,5 @@ class AnswerService:
         reply = self.llm.chat(messages)
 
         if reply.tokens_in > self.settings.PROMPT_TOKENS_WARNING:
-            logger.warning("Expensive question: %d tokens in", reply.tokens_in)
+            logger.warning("expensive_question", tokens_in=reply.tokens_in, limit=self.settings.PROMPT_TOKENS_WARNING)
         return reply.text

@@ -7,4 +7,5 @@ requires-python = ">=3.13"
 dependencies = [
     "openai>=3.57.0",
     "pydantic-settings>=2.16.3",
+    "structlog>=26.1.0",
 ]
