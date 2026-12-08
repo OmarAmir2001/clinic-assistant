@@ -16,7 +16,7 @@ Use the clinic's documents, or your own: upload them from the chat page's sideba
 | A booking that needs more than one tool | Free times → the confirmation card → "Yes" → a booking reference |
 
 For one of the three, also say **what it cost**: how many model calls it made, the tokens in and out (the API log prints
-`LLM call done: ... tokens in, ... tokens out` for every call), and the price. Use your model's current price per million
+`llm_call_done ... tokens_in=... tokens_out=...` for every call), and the price. Use your model's current price per million
 tokens from the provider's pricing page; on a free key the bill is zero, but the tokens are the same.
 
 ### 2. One failure, diagnosed

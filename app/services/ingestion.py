@@ -1,9 +1,9 @@
 # app/services/ingestion.py
-import logging
 import uuid
 from dataclasses import dataclass
 from typing import BinaryIO
 
+import structlog
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,7 +20,7 @@ from app.services.cleaning import clean_text, looks_broken
 from app.services.file_checks import check_content, detect_type, safe_display_name
 from app.services.loaders import TextBlock, load_document
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger()
 
 
 @dataclass(frozen=True)
@@ -83,11 +83,11 @@ class IngestionService:
 
         if existing is not None:
             self.files.delete(read.stored.path)
-            logger.info("Document %s uploaded again: returning the one we have", existing.id.hex)
+            logger.info("document_uploaded_again", document_id=existing.id.hex)
             return (await self.documents.info([existing]))[0], False
 
         # Log ids and counts only, never the text: a document may contain personal data
-        logger.info("Document %s ingested: %d chunks", document.id.hex, len(read.chunks))
+        logger.info("document_ingested", document_id=document.id.hex, chunks=len(read.chunks))
         return (await self.documents.info([document]))[0], True
 
     async def replace(self, document_id: uuid.UUID, filename: str | None, content: BinaryIO) -> DocumentInfo:
@@ -117,7 +117,7 @@ class IngestionService:
 
         # 3. Only now, after the commit, delete the old file: the database no longer points at it
         self.files.delete(self.files.folder / old_file)
-        logger.info("Document %s replaced: %d chunks", document_id.hex, len(read.chunks))
+        logger.info("document_replaced", document_id=document_id.hex, chunks=len(read.chunks))
         return (await self.documents.info([document]))[0]
 
     async def list_documents(self) -> list[DocumentInfo]:

@@ -1,8 +1,8 @@
 # app/services/answer.py
-import logging
 import re
 from dataclasses import dataclass
 
+import structlog
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
@@ -12,7 +12,7 @@ from app.prompts.loader import Prompt
 from app.providers.llm.openai_compatible import OpenAICompatibleLLM
 from app.services.search import SearchHit, SearchService
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger()
 
 ARABIC = re.compile("[ء-ي]")  # any Arabic letter, from ء to ي
 DONT_KNOW = {
@@ -57,7 +57,7 @@ def checked_sources(numbers: list[int], hits: list[SearchHit]) -> list[Chunk]:
     """Keep only the numbers that point at real evidence, each once, in the model's order."""
     unknown = [n for n in numbers if not 1 <= n <= len(hits)]
     if unknown:
-        logger.warning("The model cited evidence that doesn't exist: %s (there were %d)", unknown, len(hits))
+        logger.warning("unknown_evidence_cited", cited=unknown, evidence_count=len(hits))
     valid = [n for n in dict.fromkeys(numbers) if n not in unknown]  # dict.fromkeys: each number once, in order
     return [hits[n - 1].chunk for n in valid]
 
@@ -77,7 +77,7 @@ class AnswerService:
 
         # 2. Nothing found? Then there is nothing to answer from: don't call the model at all
         if not result.hits:
-            logger.info("Nothing found for the question: answered without the model")
+            logger.info("nothing_found", answered_by="code, not the model")
             return dont_know(question)
 
         # 3. The rules, the numbered evidence and the question, from the prompt's files
@@ -86,13 +86,17 @@ class AnswerService:
         # 4. The model fills in the form (slow network work: in a worker thread)
         form, reply = await run_in_threadpool(self.llm.fill_form, messages, ModelAnswer)
         if reply.tokens_in > self.settings.PROMPT_TOKENS_WARNING:
-            logger.warning("Expensive question: %d tokens in", reply.tokens_in)
+            logger.warning(
+                "expensive_question",
+                tokens_in=reply.tokens_in,
+                limit=self.settings.PROMPT_TOKENS_WARNING,
+            )
 
         # 5. Our code checks the form: every claim needs a real source
         sources = checked_sources(form.sources, result.hits)
         if not form.answered:
             return GroundedAnswer(text=form.answer, answered=False, sources=[])
         if not sources:
-            logger.warning("An answer without a valid source was replaced by 'I don't know'")
+            logger.warning("answer_without_source_replaced", replaced_with="I don't know")
             return dont_know(question)
         return GroundedAnswer(text=form.answer, answered=True, sources=sources)

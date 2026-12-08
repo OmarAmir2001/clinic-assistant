@@ -1,9 +1,8 @@
 # app/providers/embeddings/e5.py
-import logging
-
+import structlog
 from sentence_transformers import SentenceTransformer
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger()
 
 
 class E5Embeddings:
@@ -17,7 +16,7 @@ class E5Embeddings:
     PASSAGE_PREFIX = "passage: "
 
     def __init__(self, model_name: str, batch_size: int):
-        logger.info("Loading the embedding model %s", model_name)
+        logger.info("embedding_model_loading", model=model_name)
         self.model = SentenceTransformer(model_name, device="cpu")
         self.dimension = self.model.get_embedding_dimension()
         self.batch_size = batch_size

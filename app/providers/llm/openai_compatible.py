@@ -1,16 +1,16 @@
 # app/providers/llm/openai_compatible.py
-import logging
 import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 
+import structlog
 from openai import OpenAI, OpenAIError
 from pydantic import BaseModel, ValidationError
 
 from app.core.config import Settings
 from app.core.errors import UnavailableError
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger()
 
 
 class LLMError(UnavailableError):
@@ -55,7 +55,7 @@ class OpenAICompatibleLLM:
                 model=self.model, messages=messages, temperature=self.temperature, **extra
             )
         except OpenAIError as error:
-            logger.error("LLM call failed: %s", error)
+            logger.error("llm_call_failed", model=self.model, error=str(error))
             raise LLMError("The assistant is not available right now. Please try again later.") from error
         message = response.choices[0].message
         calls = [ToolCall(c.id, c.function.name, c.function.arguments) for c in message.tool_calls or []]
@@ -88,12 +88,12 @@ class OpenAICompatibleLLM:
                         part["name"] = part["name"] or piece.function.name or ""
                         part["arguments"] += piece.function.arguments or ""
         except OpenAIError as error:
-            logger.error("LLM call failed: %s", error)
+            logger.error("llm_call_failed", model=self.model, error=str(error))
             raise LLMError("The assistant is not available right now. Please try again later.") from error
         calls = [ToolCall(p["id"] or f"call_{uuid.uuid4().hex[:8]}", p["name"], p["arguments"]) for p in parts.values()]
         reply = LLMReply(text=text, tokens_in=usage.prompt_tokens if usage else 0,
                          tokens_out=usage.completion_tokens if usage else 0, tool_calls=calls)
-        logger.info("LLM call done: %d tokens in, %d tokens out", reply.tokens_in, reply.tokens_out)
+        logger.info("llm_call_done", model=self.model, tokens_in=reply.tokens_in, tokens_out=reply.tokens_out)
         yield reply
 
     def fill_form(self, messages: list[dict], form: type[BaseModel]) -> tuple[BaseModel, LLMReply]:
@@ -104,16 +104,16 @@ class OpenAICompatibleLLM:
             )
         except (OpenAIError, ValidationError) as error:
             # ValidationError: the server sent something that doesn't fit the form
-            logger.error("LLM call failed: %s", error)
+            logger.error("llm_call_failed", model=self.model, error=str(error))
             raise LLMError("The assistant is not available right now. Please try again later.") from error
         message = response.choices[0].message
         if message.parsed is None:
-            logger.error("The model did not fill the form: %r", message.refusal or message.content)
+            logger.error("llm_form_not_filled", model=self.model, reply=message.refusal or message.content)
             raise LLMError("The assistant could not answer this question. Please try again later.")
         return message.parsed, self._reply(response, message.content)
 
     def _reply(self, response, text: str, calls: list[ToolCall] | None = None) -> LLMReply:
         reply = LLMReply(text=text, tokens_in=response.usage.prompt_tokens, tokens_out=response.usage.completion_tokens,
                          tool_calls=calls or [])
-        logger.info("LLM call done: %d tokens in, %d tokens out", reply.tokens_in, reply.tokens_out)
+        logger.info("llm_call_done", model=self.model, tokens_in=reply.tokens_in, tokens_out=reply.tokens_out)
         return reply

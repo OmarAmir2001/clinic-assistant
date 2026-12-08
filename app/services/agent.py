@@ -1,7 +1,8 @@
 # app/services/agent.py
+import structlog
+
 """The clinic agent: the model picks tools, our code runs them, in a loop with strict limits."""
 import json
-import logging
 import re
 import uuid
 from collections.abc import AsyncIterator
@@ -20,7 +21,7 @@ from app.repositories.conversations import ConversationRepository
 from app.services.answer import ARABIC
 from app.services.tools import SPECS, TOOLS, ClinicTools, as_json, calendar
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger()
 
 YES = {"yes", "y", "ok", "okay", "sure", "confirm", "نعم", "أيوه", "ايوه", "تمام", "موافق", "أكيد", "اكيد"}
 GAVE_UP = {
@@ -195,7 +196,7 @@ class AgentService:
 
             turn.add(assistant_message(reply.text, reply.tool_calls))
             for call in reply.tool_calls:
-                logger.info("Step %d: the model asks for %s", step, call.name)
+                logger.info("agent_step", step=step, tool=call.name)
                 turn.tools_used.append(call.name)
                 yield Event(EventKind.STATUS, {"text": DOING[language].get(call.name, THINKING[language])})
                 tool = TOOLS.get(call.name)
@@ -214,12 +215,15 @@ class AgentService:
                 yield done(pending["confirm"], waiting=True)  # our words, not the model's
                 return
             if tokens > self.settings.AGENT_TOKEN_BUDGET:
-                logger.warning("Stopped: this message used %d tokens (budget %d)", tokens,
-                               self.settings.AGENT_TOKEN_BUDGET)
+                logger.warning(
+                    "agent_stopped_token_budget",
+                    tokens=tokens,
+                    budget=self.settings.AGENT_TOKEN_BUDGET,
+                )
                 yield done(GAVE_UP[language])
                 return
 
-        logger.warning("Stopped after %d steps without an answer", self.settings.AGENT_MAX_STEPS)
+        logger.warning("agent_stopped_max_steps", steps=self.settings.AGENT_MAX_STEPS)
         yield done(GAVE_UP[language])
 
     async def propose(self, call: ToolCall, conversation: Conversation, language: str) -> str:
