@@ -1,13 +1,13 @@
 # app/providers/llm/openai_compatible.py
-import logging
 from dataclasses import dataclass
 
+import structlog
 from openai import OpenAI, OpenAIError
 
 from app.core.config import Settings
 from app.core.errors import UnavailableError
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger()
 
 
 class LLMError(UnavailableError):
@@ -38,7 +38,7 @@ class OpenAICompatibleLLM:
         try:
             response = self.client.chat.completions.create(model=self.model, messages=messages)
         except OpenAIError as error:
-            logger.error("LLM call failed: %s", error)
+            logger.error("llm_call_failed", model=self.model, error=str(error))
             raise LLMError("The assistant is not available right now. Please try again later.") from error
 
         reply = LLMReply(
@@ -46,5 +46,5 @@ class OpenAICompatibleLLM:
             tokens_in=response.usage.prompt_tokens,
             tokens_out=response.usage.completion_tokens,
         )
-        logger.info("LLM call done: %d tokens in, %d tokens out", reply.tokens_in, reply.tokens_out)
+        logger.info("llm_call_done", model=self.model, tokens_in=reply.tokens_in, tokens_out=reply.tokens_out)
         return reply

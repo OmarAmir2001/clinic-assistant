@@ -1,8 +1,9 @@
 # app/services/ingestion.py
-import logging
 import uuid
 from datetime import UTC, datetime
 from typing import BinaryIO
+
+import structlog
 
 from app.core.config import Settings
 from app.core.errors import EmptyDocumentError, NotFoundError
@@ -13,7 +14,7 @@ from app.services.cleaning import clean_text, looks_broken
 from app.services.file_checks import check_content, detect_type, safe_display_name
 from app.services.loaders import TextBlock, load_document
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger()
 
 
 class IngestionService:
@@ -69,7 +70,12 @@ class IngestionService:
         )
         self.documents.add(document, chunks)
         # Log ids and counts only, never the text: a document may contain personal data
-        logger.info("Document %s ingested: %d chunks, %d warnings", document.id, len(chunks), len(warnings))
+        logger.info(
+            "document_ingested",
+            document_id=str(document.id),
+            chunks=len(chunks),
+            warnings=len(warnings),
+        )
         return document
 
     def list_documents(self) -> list[Document]:

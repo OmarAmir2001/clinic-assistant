@@ -1,13 +1,14 @@
 # app/services/booking.py
-import logging
 import secrets
+
+import structlog
 
 from app.core.enums import Specialty, Weekday
 from app.core.errors import ConflictError, NotFoundError
 from app.repositories.appointments import Appointment, InMemoryAppointmentRepository
 from app.repositories.doctors import Doctor, DoctorRepository
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger()
 
 
 class BookingService:
@@ -48,7 +49,7 @@ class BookingService:
         )
         self.appointments.add(appointment)
         # Log the reference only: never the patient's name or phone (constraint C-4)
-        logger.info("Appointment %s booked", appointment.reference)
+        logger.info("appointment_booked", reference=appointment.reference)
         return appointment
 
     def get_appointment(self, reference: str, phone: str) -> Appointment:
@@ -61,4 +62,4 @@ class BookingService:
     def cancel(self, reference: str, phone: str) -> None:
         appointment = self.get_appointment(reference, phone)
         self.appointments.delete(appointment.reference)
-        logger.info("Appointment %s cancelled", reference)
+        logger.info("appointment_cancelled", reference=reference)
