@@ -1,7 +1,8 @@
 # app/db/database.py
+import structlog
+
 """How the app reaches the database. The engine is the line to the database; a session is one conversation on it."""
 import asyncio
-import logging
 
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -9,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async
 
 from app.core.errors import UnavailableError
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger()
 
 TRIES = 10  # a database may need a few seconds to start, so try more than once
 
@@ -31,10 +32,10 @@ async def check_database(engine: AsyncEngine) -> None:
             async with engine.connect() as connection:
                 await connection.execute(text("SELECT 1"))
             # SQLAlchemy prints the address with the password hidden as ***
-            logger.info("Connected to the database at %s", engine.url)
+            logger.info("database_connected", url=engine.url.render_as_string(hide_password=True))
             return
         except (OSError, SQLAlchemyError) as error:
             reason = type(getattr(error, "orig", None) or error).__name__
-            logger.warning("Database not ready (try %d of %d): %s", attempt, TRIES, reason)
+            logger.warning("database_not_ready", attempt=attempt, tries=TRIES, reason=str(reason))
             await asyncio.sleep(1)
     raise UnavailableError(f"Can't reach the database at {engine.url}. Is it running?")

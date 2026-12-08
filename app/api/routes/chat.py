@@ -1,6 +1,6 @@
-import logging
 from collections.abc import AsyncIterator
 
+import structlog
 from fastapi import APIRouter
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
@@ -10,7 +10,7 @@ from app.api.schemas.errors import INVALID_INPUT, ErrorResponse
 from app.core.enums import EventKind
 from app.core.errors import AppError
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger()
 router = APIRouter(prefix="/chat", tags=["chat"], responses=INVALID_INPUT)
 
 
@@ -44,6 +44,6 @@ async def chat_stream(request: ChatRequest, agent: AgentServiceDep) -> AsyncIter
     except AppError as error:
         yield ServerSentEvent(event=EventKind.ERROR, data={"code": error.code, "message": error.message})
     except Exception:
-        logger.exception("The chat stream failed")  # the full error, for us, in the log
+        logger.exception("chat_stream_failed")  # the full error, for us, in the log
         yield ServerSentEvent(event=EventKind.ERROR,
                               data={"code": "internal_error", "message": "Something went wrong on our side."})
