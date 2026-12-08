@@ -1,8 +1,8 @@
 # app/main.py
-import logging
 import sys
 from contextlib import asynccontextmanager
 
+import structlog
 from fastapi import FastAPI
 from pydantic import ValidationError
 
@@ -19,7 +19,7 @@ from app.providers.llm.openai_compatible import OpenAICompatibleLLM
 from app.providers.rerankers.cross_encoder import CrossEncoderReranker
 from app.repositories.files import FileStore
 
-logger = logging.getLogger("app.main")
+logger = structlog.get_logger()
 
 
 @asynccontextmanager
@@ -50,11 +50,16 @@ async def lifespan(app: FastAPI):
     app.state.llm = OpenAICompatibleLLM(settings)
     app.state.answer_prompt = load_prompt("answer", settings.ANSWER_PROMPT_VERSION)
     app.state.agent_prompt = load_prompt("agent", settings.AGENT_PROMPT_VERSION)  # Session 9
-    logger.info("LLM: %s at %s, prompts answer/%s and agent/%s", settings.LLM_MODEL, settings.LLM_BASE_URL,
-                settings.ANSWER_PROMPT_VERSION, settings.AGENT_PROMPT_VERSION)
-    logger.info("%s is ready", settings.APP_NAME)
+    logger.info(
+        "llm_config",
+        model=settings.LLM_MODEL,
+        base_url=settings.LLM_BASE_URL,
+        answer_prompt=settings.ANSWER_PROMPT_VERSION,
+        agent_prompt=settings.AGENT_PROMPT_VERSION,
+    )
+    logger.info("app_ready", app=settings.APP_NAME)
     yield
-    logger.info("%s is shutting down", settings.APP_NAME)
+    logger.info("app_shutting_down", app=settings.APP_NAME)
     await app.state.engine.dispose()
 
 
@@ -72,7 +77,7 @@ def create_app() -> FastAPI:
         sys.exit("Configuration error. Check your .env file:\n" + "\n".join(problems))
 
     # 2. Logging, then the app itself
-    setup_logging(settings.LOG_LEVEL)
+    setup_logging(settings.LOG_LEVEL, settings.LOG_FORMAT)
     app = FastAPI(
         title=settings.APP_NAME,
         version=settings.APP_VERSION,

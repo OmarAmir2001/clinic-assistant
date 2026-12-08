@@ -1,7 +1,8 @@
 # app/services/tools.py
+import structlog
+
 """The agent's six tools: a form for each one's arguments, and the code that runs it."""
 import json
-import logging
 import time
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -19,7 +20,7 @@ from app.services.answer import source_label
 from app.services.booking import BookingService
 from app.services.search import SearchService
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger()
 
 TIME_PATTERN = r"^([01][0-9]|2[0-3]):[0-5][0-9]$"  # 24-hour time, like 18:00
 DAY = "A weekday in English, like monday (means the next one); or a date YYYY-MM-DD only if the patient gave a date"
@@ -223,7 +224,13 @@ class ClinicTools:
         finally:
             await self.end_reads()  # one tool call, one unit of work
         outcome = f"error: {result['error']}" if "error" in result else "ok"
-        logger.info("Tool %s %s -> %s (%.2fs)", call.name, masked(call.arguments), outcome, time.perf_counter() - start)
+        logger.info(
+            "tool_run",
+            tool=call.name,
+            arguments=masked(call.arguments),
+            outcome=outcome,
+            seconds=round(time.perf_counter() - start, 2),
+        )
         return as_json(result)
 
     async def end_reads(self) -> None:
@@ -327,9 +334,9 @@ class ClinicTools:
                 change = f"{verb['move']} {args.reference}: {old} → {new}"
                 exact = args.model_copy(update={"new_day": slot.day})
         except AppError as error:
-            logger.info("Tool %s %s -> error: %s", call.name, masked(call.arguments), error.message)
+            logger.info("tool_error", tool=call.name, arguments=masked(call.arguments), error=error.message)
             return {"error": error.message}
         finally:
             await self.end_reads()
-        logger.info("Tool %s %s -> waiting for the patient's yes", call.name, masked(call.arguments))
+        logger.info("tool_waiting_for_yes", tool=call.name, arguments=masked(call.arguments))
         return {"confirm": CONFIRM[language].format(change=change), "arguments": exact.model_dump_json()}

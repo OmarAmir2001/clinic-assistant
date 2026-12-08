@@ -1,10 +1,9 @@
 # app/providers/rerankers/cross_encoder.py
-import logging
-
+import structlog
 from sentence_transformers import CrossEncoder
 from torch.nn import Sigmoid
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger()
 
 
 class CrossEncoderReranker:
@@ -16,7 +15,7 @@ class CrossEncoderReranker:
     """
 
     def __init__(self, model_name: str):
-        logger.info("Loading the reranker %s", model_name)
+        logger.info("reranker_loading", model=model_name)
         # Sigmoid turns the model's raw output into a score between 0 and 1, so a threshold means the same
         # thing for every reranker we might switch to
         self.model = CrossEncoder(model_name, device="cpu", activation_fn=Sigmoid())
