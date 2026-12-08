@@ -1,6 +1,5 @@
 # app/api/errors.py
-import logging
-
+import structlog
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -8,7 +7,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.errors import AppError, ConflictError, NotFoundError, UnavailableError
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger()
 
 # Which HTTP status code each kind of app error becomes
 STATUS_FOR = {
@@ -46,7 +45,7 @@ async def http_error_handler(request: Request, error: StarletteHTTPException) ->
 
 
 async def unexpected_error_handler(request: Request, error: Exception) -> JSONResponse:
-    logger.exception("Unexpected error on %s %s", request.method, request.url.path)
+    logger.exception("unexpected_error", method=request.method, path=request.url.path)
     return error_response(
         status.HTTP_500_INTERNAL_SERVER_ERROR, "internal_error", "Something went wrong on our side. Please try again."
     )

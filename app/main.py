@@ -1,8 +1,8 @@
 # app/main.py
-import logging
 import sys
 from contextlib import asynccontextmanager
 
+import structlog
 from fastapi import FastAPI
 from pydantic import ValidationError
 
@@ -16,7 +16,7 @@ from app.repositories.doctors import DoctorRepository
 from app.services.answer import AnswerService
 from app.services.booking import BookingService
 
-logger = logging.getLogger("app.main")
+logger = structlog.get_logger()
 
 
 @asynccontextmanager
@@ -29,9 +29,9 @@ async def lifespan(app: FastAPI):
         DoctorRepository(settings.DOCTORS_PATH),
         InMemoryAppointmentRepository(),
     )
-    logger.info("%s is ready", settings.APP_NAME)
+    logger.info("app_ready", app=settings.APP_NAME)
     yield
-    logger.info("%s is shutting down", settings.APP_NAME)
+    logger.info("app_shutting_down", app=settings.APP_NAME)
 
 
 def create_app() -> FastAPI:
@@ -44,7 +44,7 @@ def create_app() -> FastAPI:
         sys.exit("Configuration error. Check your .env file:\n" + "\n".join(problems))
 
     # 2. Logging, then the app itself
-    setup_logging(settings.LOG_LEVEL)
+    setup_logging(settings.LOG_LEVEL, settings.LOG_FORMAT)
     app = FastAPI(
         title=settings.APP_NAME,
         version=settings.APP_VERSION,
