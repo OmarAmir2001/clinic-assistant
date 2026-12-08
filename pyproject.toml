@@ -12,6 +12,7 @@ dependencies = [
     "pydantic-settings>=2.16.3",
     "pymupdf>=2.1",
     "sqlalchemy[asyncio]>=2.1",
+    "structlog>=26.1.0",
 ]
 
 [tool.fastapi]
