@@ -32,7 +32,7 @@ LLM_API_KEY=paste-your-key-here
 LLM_MODEL=gemini-flash-latest
 ```
 
-Then run the four attempt:
+Then run the four attempts:
 
 ```bash
 uv run ask.py
