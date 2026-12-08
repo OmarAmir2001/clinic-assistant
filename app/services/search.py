@@ -1,8 +1,8 @@
 # app/services/search.py
-import logging
 from collections import defaultdict
 from dataclasses import dataclass
 
+import structlog
 from fastapi.concurrency import run_in_threadpool
 
 from app.core.config import Settings
@@ -11,7 +11,7 @@ from app.providers.embeddings.base import EmbeddingProvider
 from app.providers.rerankers.base import Reranker
 from app.repositories.chunks import ChunkRepository
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger()
 
 
 @dataclass(frozen=True)
@@ -77,6 +77,10 @@ class SearchService:
             return SearchResult(hits=[], best_score=None)
         # 3. Keep only what passes the threshold we measured: better "nothing found" than a wrong chunk
         hits = [hit for hit in ranked if hit.score >= self.settings.RERANK_THRESHOLD][:top_k]
-        logger.info("Search: %d candidates, %d above the threshold, best score %.3f",
-                    len(ranked), len(hits), ranked[0].score)
+        logger.info(
+            "search_done",
+            candidates=len(ranked),
+            above_threshold=len(hits),
+            best_score=round(ranked[0].score, 3),
+        )
         return SearchResult(hits=hits, best_score=ranked[0].score)
