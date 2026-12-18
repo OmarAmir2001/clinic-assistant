@@ -61,7 +61,9 @@ def assistant_message(text: str, calls: list[ToolCall]) -> dict:
     message = {"role": Role.ASSISTANT, "content": text}
     if calls:
         message["tool_calls"] = [
-            {"id": c.id, "type": "function", "function": {"name": c.name, "arguments": c.arguments}} for c in calls
+            {"id": c.id, "type": "function", "function": {"name": c.name, "arguments": c.arguments},
+             **({"extra_content": c.extra} if c.extra else {})}  # Gemini's signature goes back with its call
+            for c in calls
         ]
     return message
 

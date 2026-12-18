@@ -13,6 +13,10 @@ from app.core.errors import UnavailableError
 logger = structlog.get_logger()
 
 
+# The value Google's thought-signature guide gives for tool calls the model didn't write itself (our "yes" step)
+SKIP_SIGNATURE = {"google": {"thought_signature": "skip_thought_signature_validator"}}
+
+
 class LLMError(UnavailableError):
     """The language model could not give us an answer."""
 
@@ -23,6 +27,8 @@ class ToolCall:
     id: str
     name: str
     arguments: str
+    # Gemini signs each tool call (a "thought signature") and must get it back with the conversation. Other servers send nothing
+    extra: dict | None = None
 
 
 @dataclass
@@ -40,6 +46,7 @@ class OpenAICompatibleLLM:
     def __init__(self, settings: Settings):
         self.model = settings.LLM_MODEL
         self.temperature = settings.LLM_TEMPERATURE
+        self.gemini = "generativelanguage.googleapis.com" in settings.LLM_BASE_URL
         self.client = OpenAI(
             base_url=settings.LLM_BASE_URL,
             api_key=settings.LLM_API_KEY.get_secret_value(),
@@ -52,13 +59,14 @@ class OpenAICompatibleLLM:
         extra = {"tools": tools} if tools else {}  # no tools: the same call as before
         try:
             response = self.client.chat.completions.create(
-                model=self.model, messages=messages, temperature=self.temperature, **extra
+                model=self.model, messages=self._signed(messages), temperature=self.temperature, **extra
             )
         except OpenAIError as error:
             logger.error("llm_call_failed", model=self.model, error=str(error))
             raise LLMError("The assistant is not available right now. Please try again later.") from error
         message = response.choices[0].message
-        calls = [ToolCall(c.id, c.function.name, c.function.arguments) for c in message.tool_calls or []]
+        calls = [ToolCall(c.id, c.function.name, c.function.arguments, (c.model_extra or {}).get("extra_content"))
+                 for c in message.tool_calls or []]
         return self._reply(response, message.content or "", calls)
 
     def stream(self, messages: list[dict], tools: list[dict] | None = None) -> Iterator[str | LLMReply]:
@@ -70,7 +78,7 @@ class OpenAICompatibleLLM:
         text, parts, usage = "", {}, None
         try:
             chunks = self.client.chat.completions.create(
-                model=self.model, messages=messages, temperature=self.temperature,
+                model=self.model, messages=self._signed(messages), temperature=self.temperature,
                 stream=True, stream_options={"include_usage": True}, **extra,
             )
             for chunk in chunks:
@@ -82,19 +90,35 @@ class OpenAICompatibleLLM:
                     text += delta.content
                     yield delta.content
                 for piece in delta.tool_calls or []:  # a tool call can arrive in pieces; index says whose piece
-                    part = parts.setdefault(piece.index, {"id": "", "name": "", "arguments": ""})
+                    part = parts.setdefault(piece.index, {"id": "", "name": "", "arguments": "", "extra": None})
                     part["id"] = part["id"] or piece.id or ""
+                    part["extra"] = part["extra"] or (piece.model_extra or {}).get("extra_content")  # Gemini's signature
                     if piece.function:
                         part["name"] = part["name"] or piece.function.name or ""
                         part["arguments"] += piece.function.arguments or ""
         except OpenAIError as error:
             logger.error("llm_call_failed", model=self.model, error=str(error))
             raise LLMError("The assistant is not available right now. Please try again later.") from error
-        calls = [ToolCall(p["id"] or f"call_{uuid.uuid4().hex[:8]}", p["name"], p["arguments"]) for p in parts.values()]
+        calls = [ToolCall(p["id"] or f"call_{uuid.uuid4().hex[:8]}", p["name"], p["arguments"], p["extra"])
+                 for p in parts.values()]
         reply = LLMReply(text=text, tokens_in=usage.prompt_tokens if usage else 0,
                          tokens_out=usage.completion_tokens if usage else 0, tool_calls=calls)
         logger.info("llm_call_done", model=self.model, tokens_in=reply.tokens_in, tokens_out=reply.tokens_out)
         yield reply
+
+    def _signed(self, messages: list[dict]) -> list[dict]:
+        """Gemini refuses a tool call without its signature (400). The calls it wrote carry theirs (ToolCall.extra);
+        a call our code wrote, or one saved before we kept signatures, gets the skip value. Other servers: unchanged."""
+        if not self.gemini:
+            return messages
+        signed = []
+        for message in messages:
+            calls = message.get("tool_calls")
+            if calls and any("extra_content" not in c for c in calls):
+                message = {**message, "tool_calls": [c if "extra_content" in c else {**c, "extra_content": SKIP_SIGNATURE}
+                                                     for c in calls]}
+            signed.append(message)
+        return signed
 
     def fill_form(self, messages: list[dict], form: type[BaseModel]) -> tuple[BaseModel, LLMReply]:
         """Ask the model to fill in a form (a Pydantic model) instead of writing free text."""
